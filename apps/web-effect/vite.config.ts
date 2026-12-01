@@ -234,9 +234,11 @@ export default defineConfig({
   },
   // Preview workers import their engines on demand, which classic (IIFE) workers cannot split.
   worker: { format: "es" },
+  publicDir: "../web/public",
   build: {
     outDir: "dist",
     emptyOutDir: true,
+    manifest: true,
     rolldownOptions: {
       treeshake: {
         // The workspace's modules only declare components, schemas and helpers at their top
