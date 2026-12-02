@@ -75,6 +75,7 @@
       "ignoreDependencies": [
         "@effect/platform-node-shared",
         "@t3tools/web",
+        "@t3tools/web-effect",
         "ffi-rs",
         "transcribe-cpp",
       ],

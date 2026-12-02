@@ -1112,6 +1112,9 @@ importers:
       '@t3tools/web':
         specifier: workspace:*
         version: link:../web
+      '@t3tools/web-effect':
+        specifier: workspace:*
+        version: link:../web-effect
       '@types/node':
         specifier: 24.12.4
         version: 24.12.4
