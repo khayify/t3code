@@ -1,4 +1,9 @@
-import type { ServerProviderUsageWindow } from "@t3tools/contracts";
+import type {
+  ProviderDriverKind,
+  ProviderInstanceId,
+  ServerProvider,
+  ServerProviderUsageWindow,
+} from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { refreshUsageLimits } from "@t3tools/client-runtime/state/usage";
 import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
@@ -46,14 +51,52 @@ function headlineWindow(account: LimitAccount): ServerProviderUsageWindow | null
   return [...pool].toSorted((a, b) => WINDOW_ORDER[a.kind] - WINDOW_ORDER[b.kind])[0] ?? null;
 }
 
+export interface UsageAccountSwitching {
+  readonly providers: readonly ServerProvider[];
+  readonly activeInstanceId: ProviderInstanceId | null;
+  readonly lockedDriver: ProviderDriverKind | null;
+  readonly onUse: (instanceId: ProviderInstanceId) => void;
+}
+
+type CardUse =
+  | { readonly kind: "active" }
+  | { readonly kind: "locked" }
+  | { readonly kind: "available"; readonly onUse: () => void };
+
+// Accounts are deduped by login, so find this chat's instance signed in to the same one.
+function instanceFor(account: LimitAccount, providers: readonly ServerProvider[]) {
+  const candidates = providers.filter(
+    (provider) => provider.driver === account.driver && provider.usageLimits !== undefined,
+  );
+  const email = account.email?.toLowerCase();
+  return (
+    (email ? candidates.find((provider) => provider.auth.email?.toLowerCase() === email) : null) ??
+    candidates.find((provider) => (provider.displayName?.trim() || null) === account.displayName) ??
+    (candidates.length === 1 ? candidates[0] : undefined)
+  );
+}
+
+function cardUse(account: LimitAccount, switching: UsageAccountSwitching | undefined) {
+  if (!switching) return null;
+  const instance = instanceFor(account, switching.providers);
+  if (!instance) return null;
+  if (instance.instanceId === switching.activeInstanceId) return { kind: "active" } as const;
+  if (switching.lockedDriver !== null && switching.lockedDriver !== instance.driver) {
+    return { kind: "locked" } as const;
+  }
+  return { kind: "available", onUse: () => switching.onUse(instance.instanceId) } as const;
+}
+
 function UsageAccountCard({
   account,
   now,
   compact,
+  use,
 }: {
   readonly account: LimitAccount;
   readonly now: number;
   readonly compact: boolean;
+  readonly use: CardUse | null;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -69,6 +112,7 @@ function UsageAccountCard({
       className={cn(
         "flex min-w-0 flex-col gap-1.5 rounded-xl border bg-card/60 px-3 py-2",
         compact ? "w-44" : "w-60",
+        use?.kind === "active" && "border-primary/60",
         exhausted && "border-destructive/50",
       )}
     >
@@ -115,12 +159,35 @@ function UsageAccountCard({
           <T>No limits reported.</T>
         </span>
       )}
+      {use && !compact ? (
+        <div className="flex justify-end">
+          {use.kind === "active" ? (
+            <span className="text-2xs font-medium text-primary">
+              <T>In use</T>
+            </span>
+          ) : (
+            <Button
+              size="micro"
+              variant="outline"
+              disabled={use.kind === "locked"}
+              title={
+                use.kind === "locked"
+                  ? gt`This chat already started on another provider.`
+                  : undefined
+              }
+              onClick={use.kind === "available" ? use.onUse : undefined}
+            >
+              <T>Use now</T>
+            </Button>
+          )}
+        </div>
+      ) : null}
     </div>
   );
 }
 
 /** Claude and Codex plan limits for every signed-in account, side by side above the chat. */
-export function UsageDashboardStrip() {
+export function UsageDashboardStrip({ switching }: { readonly switching?: UsageAccountSwitching }) {
   const gt = useGT();
   const presentations = useAtomValue(environmentPresentations.presentationsWithProvidersAtom);
   const connections = useAtomValue(environmentPresentations.presentationsAtom);
@@ -169,7 +236,13 @@ export function UsageDashboardStrip() {
     >
       <div className="flex min-w-0 flex-1 gap-2 overflow-x-auto">
         {sorted.map((account) => (
-          <UsageAccountCard key={account.key} account={account} now={now} compact={collapsed} />
+          <UsageAccountCard
+            key={account.key}
+            account={account}
+            now={now}
+            compact={collapsed}
+            use={cardUse(account, switching)}
+          />
         ))}
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1">

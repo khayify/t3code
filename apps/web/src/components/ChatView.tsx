@@ -346,6 +346,7 @@ import { getTriggerDisplayModelName } from "./chat/providerIconUtils";
 import { resolveScrollToEndClearance } from "./composerFooterLayout";
 import { ChatHeader } from "./chat/ChatHeader";
 import { UsageDashboardStrip } from "./usage/UsageDashboardStrip";
+import { resolveAppModelSelectionForInstance } from "../modelSelection";
 import { useSideChat } from "./chat/useSideChat";
 import { sideThreadComposer, sideThreadKindOf } from "@t3tools/client-runtime/side-thread";
 import { useOpenSurfaceInMainView } from "../hooks/useOpenSurfaceInMainView";
@@ -3276,6 +3277,22 @@ export default function ChatView(props: ChatViewProps) {
     setPendingServerThreadStartFromOriginByThreadId,
     scheduleComposerFocus: scheduleComposerFocusStable,
   });
+  // Same driver keeps the current model; another driver starts on that account's default.
+  const switchToUsageAccount = (instanceId: ProviderInstanceId) => {
+    const currentDriver = providerStatuses.find(
+      (provider) => provider.instanceId === activeProviderInstanceId,
+    )?.driver;
+    const targetDriver = providerStatuses.find(
+      (provider) => provider.instanceId === instanceId,
+    )?.driver;
+    const model = resolveAppModelSelectionForInstance(
+      instanceId,
+      settings,
+      providerStatuses,
+      currentDriver === targetDriver ? activeUsageModel : null,
+    );
+    if (model) onProviderModelSelectStable(instanceId, model);
+  };
   const { onResume, isResuming } = useComposerResume({
     environmentId,
     routeThreadKey,
@@ -3798,7 +3815,16 @@ export default function ChatView(props: ChatViewProps) {
             />
           </header>
         )}
-        {embedded ? null : <UsageDashboardStrip />}
+        {embedded ? null : (
+          <UsageDashboardStrip
+            switching={{
+              providers: providerStatuses,
+              activeInstanceId: activeProviderInstanceId,
+              lockedDriver: modelPickerLockedProvider,
+              onUse: switchToUsageAccount,
+            }}
+          />
+        )}
 
         <div className="relative flex min-h-0 min-w-0 flex-1">
           <ThreadFindCanvas
