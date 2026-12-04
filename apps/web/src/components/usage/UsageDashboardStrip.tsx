@@ -80,9 +80,14 @@ function instanceFor(account: LimitAccount, providers: readonly ServerProvider[]
 }
 
 function cardUse(account: LimitAccount, switching: UsageAccountSwitching | undefined) {
-  if (!switching) return null;
-  const instance = instanceFor(account, switching.providers);
-  if (!instance) return null;
+  return instanceUse(switching && instanceFor(account, switching.providers), switching);
+}
+
+function instanceUse(
+  instance: ServerProvider | undefined,
+  switching: UsageAccountSwitching | undefined,
+): CardUse | null {
+  if (!switching || !instance) return null;
   if (instance.instanceId === switching.activeInstanceId) return { kind: "active" } as const;
   if (switching.lockedDriver !== null && switching.lockedDriver !== instance.driver) {
     return { kind: "locked" } as const;
@@ -176,21 +181,7 @@ function UsageAccountCard({
             <Button size="xs" variant="outline" render={<Link to="/usage" />}>
               <T>Usage details</T>
             </Button>
-            {use && use.kind !== "active" ? (
-              <Button
-                size="xs"
-                variant="secondary"
-                disabled={use.kind === "locked"}
-                title={
-                  use.kind === "locked"
-                    ? gt`This chat already started on another provider.`
-                    : undefined
-                }
-                onClick={use.kind === "available" ? use.onUse : undefined}
-              >
-                <T>Use now</T>
-              </Button>
-            ) : null}
+            <UseNowButton use={use} />
           </div>
         </>
       )}
@@ -198,20 +189,55 @@ function UsageAccountCard({
   );
 }
 
-// Keeps a provider's slot visible before it is connected, so there is a way in from here.
-function UnconnectedProviderCard({
+function UseNowButton({ use }: { readonly use: CardUse | null }) {
+  const gt = useGT();
+  if (!use || use.kind === "active") return null;
+  return (
+    <Button
+      size="xs"
+      variant="secondary"
+      disabled={use.kind === "locked"}
+      title={use.kind === "locked" ? gt`This chat already started on another provider.` : undefined}
+      onClick={use.kind === "available" ? use.onUse : undefined}
+    >
+      <T>Use now</T>
+    </Button>
+  );
+}
+
+// A signed-in provider with no usable plan windows: Codex on an API key, or a failed read.
+function connectedNotice(provider: ServerProvider, gt: ReturnType<typeof useGT>): string {
+  const limits = provider.usageLimits;
+  if (limits?.unavailable?.reason === "unsupported") {
+    return limits.unavailable.message ?? gt`This sign-in has no plan limits to show.`;
+  }
+  if (limits?.unavailable?.reason === "probeFailed") {
+    return limits.unavailable.message ?? gt`Could not read plan usage. Refresh to try again.`;
+  }
+  return gt`No plan usage reported yet. Refresh to check.`;
+}
+
+// Keeps a provider's slot visible when it has no usage to show, so there is a way in from here.
+function ProviderStatusCard({
   driver,
+  provider,
   compact,
+  use,
 }: {
   readonly driver: ProviderDriverKind;
+  readonly provider: ServerProvider | undefined;
   readonly compact: boolean;
+  readonly use: CardUse | null;
 }) {
+  const gt = useGT();
   const title = providerClients.get(driver)?.label ?? driver;
   return (
     <div
       className={cn(
-        "flex min-w-0 shrink-0 flex-col gap-2 rounded-2xl border border-dashed bg-card/40 px-3.5 py-3",
+        "flex min-w-0 shrink-0 flex-col gap-2 rounded-2xl border bg-card/40 px-3.5 py-3",
         compact ? "w-48 gap-1.5 py-2" : "w-72",
+        provider ? "bg-card" : "border-dashed",
+        use?.kind === "active" && "border-primary/50 ring-1 ring-primary/20",
       )}
     >
       <div className="flex min-w-0 items-center gap-2">
@@ -219,24 +245,40 @@ function UnconnectedProviderCard({
           <ProviderInstanceIcon
             driverKind={driver}
             displayName={title}
+            accentColor={provider?.accentColor}
             size="compact"
             showBadge={false}
           />
         </span>
         <span className="truncate text-sm font-semibold text-foreground">{title}</span>
-        <span className="ms-auto shrink-0 rounded-full bg-muted px-2 py-0.5 text-3xs text-muted-foreground">
-          <T>Not connected</T>
-        </span>
+        {use?.kind === "active" ? (
+          <span className="ms-auto shrink-0 rounded-full bg-primary/15 px-2 py-0.5 text-3xs font-medium text-primary">
+            <T>In this chat</T>
+          </span>
+        ) : (
+          <span className="ms-auto shrink-0 rounded-full bg-muted px-2 py-0.5 text-3xs text-muted-foreground">
+            {provider ? <T>Connected</T> : <T>Not connected</T>}
+          </span>
+        )}
       </div>
       {compact ? null : (
         <>
-          <span className="text-xs text-muted-foreground">
-            <T>Connect this provider to see its plan usage here.</T>
+          <span className="line-clamp-2 text-xs text-muted-foreground">
+            {provider
+              ? connectedNotice(provider, gt)
+              : gt`Connect this provider to see its plan usage here.`}
           </span>
           <div className="mt-auto flex items-center gap-1.5">
-            <Button size="xs" variant="outline" render={<Link to="/settings/providers" />}>
-              <T>Set up</T>
-            </Button>
+            {provider ? (
+              <Button size="xs" variant="outline" render={<Link to="/usage" />}>
+                <T>Usage details</T>
+              </Button>
+            ) : (
+              <Button size="xs" variant="outline" render={<Link to="/settings/providers" />}>
+                <T>Set up</T>
+              </Button>
+            )}
+            <UseNowButton use={use} />
           </div>
         </>
       )}
@@ -264,14 +306,39 @@ export function UsageDashboardStrip({ switching }: { readonly switching?: UsageA
   const accounts = collectLimitAccounts(presentations).filter((account) =>
     DASHBOARD_DRIVERS.some((driver) => driver === account.driver),
   );
-  const unconnected = DASHBOARD_DRIVERS.filter(
+  const signedIn = (switching?.providers ?? [])
+    .concat([...presentations.values()].flatMap((entry) => entry.serverConfig?.providers ?? []))
+    .filter(
+      (provider) =>
+        provider.enabled && provider.installed && provider.auth.status !== "unauthenticated",
+    );
+  const withoutUsage = DASHBOARD_DRIVERS.filter(
     (driver) => !accounts.some((account) => account.driver === driver),
-  );
+  ).map((driver) => ({
+    driver,
+    provider: signedIn.find((provider) => provider.driver === driver),
+  }));
   const sorted = accounts.toSorted(
     (a, b) => a.driver.localeCompare(b.driver) || accountTitle(a).localeCompare(accountTitle(b)),
   );
 
   const activeAccount = sorted.find((account) => cardUse(account, switching)?.kind === "active");
+  const activeProvider = withoutUsage.find(
+    ({ provider }) => instanceUse(provider, switching)?.kind === "active",
+  );
+  const active = activeAccount
+    ? {
+        driver: activeAccount.driver,
+        title: accountTitle(activeAccount),
+        accentColor: activeAccount.accentColor,
+      }
+    : activeProvider
+      ? {
+          driver: activeProvider.driver,
+          title: providerClients.get(activeProvider.driver)?.label ?? activeProvider.driver,
+          accentColor: activeProvider.provider?.accentColor,
+        }
+      : null;
 
   const refresh = () => {
     if (refreshing) return;
@@ -306,21 +373,27 @@ export function UsageDashboardStrip({ switching }: { readonly switching?: UsageA
             use={cardUse(account, switching)}
           />
         ))}
-        {unconnected.map((driver) => (
-          <UnconnectedProviderCard key={driver} driver={driver} compact={collapsed} />
+        {withoutUsage.map(({ driver, provider }) => (
+          <ProviderStatusCard
+            key={driver}
+            driver={driver}
+            provider={provider}
+            compact={collapsed}
+            use={instanceUse(provider, switching)}
+          />
         ))}
       </div>
       <div className="flex shrink-0 flex-col items-end gap-2">
-        {activeAccount ? (
+        {active ? (
           <span className="inline-flex max-w-56 items-center gap-1.5 rounded-full border bg-card px-2.5 py-1 text-xs font-medium text-foreground">
             <ProviderInstanceIcon
-              driverKind={activeAccount.driver}
-              displayName={accountTitle(activeAccount)}
-              accentColor={activeAccount.accentColor}
+              driverKind={active.driver}
+              displayName={active.title}
+              accentColor={active.accentColor}
               size="compact"
               showBadge={false}
             />
-            <span className="truncate">{accountTitle(activeAccount)}</span>
+            <span className="truncate">{active.title}</span>
           </span>
         ) : null}
         <div className="flex items-center gap-0.5">
