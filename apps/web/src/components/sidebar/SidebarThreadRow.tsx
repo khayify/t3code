@@ -1494,14 +1494,15 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           <span
             role="img"
             aria-label={subagentsLabel}
-            className="inline-flex shrink-0 items-center gap-1 text-secondary-label text-xs"
+            className="inline-flex shrink-0 items-center gap-1 rounded-md bg-primary/15 px-1.5 py-0.5 text-3xs font-medium text-primary"
           />
         }
         side="top"
         label={subagentsLabel}
       >
-        <BotIcon aria-hidden className="size-3.5 shrink-0 text-icon-muted" />
-        {runningSubagents}
+        <BotIcon aria-hidden className="size-3 shrink-0" />
+        <T>Lead</T>
+        {runningSubagents > 1 ? <span className="tabular-nums">{runningSubagents}</span> : null}
       </SharedTooltipTrigger>
     ) : null;
   // The status takes the time's place, wherever the layout puts the time.
@@ -1769,7 +1770,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                   ? "flex flex-col justify-center px-2.5 py-1.5"
                   : "flex h-9 items-center gap-2.5 px-2.5",
                 // Lines titles up with the folder name, past its chevron and icon.
-                inFolder && "ps-9",
+                inFolder && "ps-6",
               )}
               onClick={handleClick}
               onPointerEnter={intentPrefetch.onPointerEnter}
@@ -1783,26 +1784,24 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         >
           {/* `contents` keeps one-line rows a single flex row. */}
           <div className={multiline ? "flex h-6 min-w-0 items-center gap-2.5" : "contents"}>
-            {inFolder ? null : (
-              <span
-                className={cn(
-                  "flex shrink-0 items-center transition-opacity",
-                  (!props.isActive || variantAction === "unsettle") &&
-                    "opacity-40 grayscale group-focus-within/sidebar-row:opacity-100 group-focus-within/sidebar-row:grayscale-0 group-hover/sidebar-row:opacity-100 group-hover/sidebar-row:grayscale-0",
-                )}
-              >
-                {props.project ? (
-                  <ProjectFavicon
-                    project={props.project}
-                    fallbackProjects={projectIconFallbacks}
-                    className="size-4"
-                  />
-                ) : null}
-              </span>
-            )}
+            <span
+              className={cn(
+                "flex shrink-0 items-center transition-opacity",
+                (!props.isActive || variantAction === "unsettle") &&
+                  "opacity-40 grayscale group-focus-within/sidebar-row:opacity-100 group-focus-within/sidebar-row:grayscale-0 group-hover/sidebar-row:opacity-100 group-hover/sidebar-row:grayscale-0",
+              )}
+            >
+              {props.project ? (
+                <ProjectFavicon
+                  project={props.project}
+                  fallbackProjects={projectIconFallbacks}
+                  className={inFolder ? "size-5 rounded-md" : "size-4"}
+                />
+              ) : null}
+            </span>
             {draftIndicator}
             {title}
-            {multiline ? titleLineItems : null}
+            {multiline ? titleLineItems : subagentsBadge}
             {pinIndicator}
             {hostPressureIcon}
             {multiline || !shows("terminals") ? null : terminalStatusIcon}

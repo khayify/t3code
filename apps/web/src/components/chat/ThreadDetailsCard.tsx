@@ -1,4 +1,5 @@
-import { useGT } from "gt-react";
+import { LayoutPanelLeftIcon } from "lucide-react";
+import { T, useGT } from "gt-react";
 import { workspaceAreaProps } from "../../lib/workspaceFocus";
 import {
   useLayoutEffect,
@@ -126,7 +127,13 @@ export function ThreadDetailsCard({
       data-thread-details-card
     >
       <ScrollArea scrollFade className="min-h-0">
-        <div ref={setContentElement}>{children(density)}</div>
+        <div ref={setContentElement}>
+          <div className="flex items-center gap-2 px-4 pt-3 text-sm font-semibold text-foreground">
+            <LayoutPanelLeftIcon className="size-4 text-muted-foreground" aria-hidden />
+            <T>Workspace</T>
+          </div>
+          {children(density)}
+        </div>
       </ScrollArea>
     </div>
   );

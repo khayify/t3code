@@ -1,8 +1,8 @@
-import type {
+import {
   ProviderDriverKind,
-  ProviderInstanceId,
-  ServerProvider,
-  ServerProviderUsageWindow,
+  type ProviderInstanceId,
+  type ServerProvider,
+  type ServerProviderUsageWindow,
 } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { refreshUsageLimits } from "@t3tools/client-runtime/state/usage";
@@ -30,7 +30,10 @@ import { Button } from "../ui/button";
 import { RefreshIcon } from "../ui/refresh-icon";
 import { barColor } from "./UsageLimits";
 
-const DASHBOARD_DRIVERS = new Set(["claudeAgent", "codex"]);
+const DASHBOARD_DRIVERS = [
+  ProviderDriverKind.make("claudeAgent"),
+  ProviderDriverKind.make("codex"),
+];
 const WINDOW_ORDER: Record<ServerProviderUsageWindow["kind"], number> = {
   weekly: 0,
   monthly: 1,
@@ -110,78 +113,133 @@ function UsageAccountCard({
   return (
     <div
       className={cn(
-        "flex min-w-0 flex-col gap-1.5 rounded-xl border bg-card/60 px-3 py-2",
-        compact ? "w-44" : "w-60",
-        use?.kind === "active" && "border-primary/60",
-        exhausted && "border-destructive/50",
+        "flex min-w-0 shrink-0 flex-col gap-2 rounded-2xl border bg-card px-3.5 py-3 shadow-xs/5",
+        compact ? "w-48 gap-1.5 py-2" : "w-72",
+        use?.kind === "active" && "border-primary/50 ring-1 ring-primary/20",
+        exhausted && "border-destructive/40",
       )}
     >
       <div className="flex min-w-0 items-center gap-2">
-        <ProviderInstanceIcon
-          driverKind={account.driver}
-          displayName={title}
-          accentColor={account.accentColor}
-          size="compact"
-          showBadge={false}
-        />
-        <span className="truncate text-xs font-medium text-foreground">{title}</span>
-        {account.plan && !compact ? (
-          <span className="ms-auto shrink-0 rounded-md bg-muted px-1.5 py-0.5 text-3xs text-muted-foreground">
-            {account.plan}
+        <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-lg bg-muted">
+          <ProviderInstanceIcon
+            driverKind={account.driver}
+            displayName={title}
+            accentColor={account.accentColor}
+            size="compact"
+            showBadge={false}
+          />
+        </span>
+        <span className="truncate text-sm font-semibold text-foreground">{title}</span>
+        {use?.kind === "active" ? (
+          <span className="ms-auto shrink-0 rounded-full bg-primary/15 px-2 py-0.5 text-3xs font-medium text-primary">
+            <T>In this chat</T>
           </span>
         ) : null}
       </div>
       {window ? (
-        <>
+        <div className="flex flex-col gap-1.5">
           <div className="flex items-baseline gap-2 text-xs">
             <span className="text-muted-foreground">{window.label}</span>
             <span
               className={cn(
-                "ms-auto font-medium tabular-nums",
+                "ms-auto font-semibold tabular-nums",
                 exhausted ? "text-destructive" : "text-foreground",
               )}
             >
               {gt`${{ used }}% used`}
             </span>
           </div>
-          <div className="relative h-1.5 overflow-hidden rounded-full bg-muted">
-            <div
-              className="absolute inset-y-0 left-0 rounded-full"
-              style={{ width: `${used}%`, backgroundColor: color }}
-            />
-          </div>
           {!compact && resetsIn ? (
             <span className="text-2xs text-muted-foreground tabular-nums">{resetsIn}</span>
           ) : null}
-        </>
+          <div className="relative h-1.5 overflow-hidden rounded-full bg-muted">
+            <div
+              className={cn(
+                "absolute inset-y-0 left-0 rounded-full",
+                exhausted && "bg-destructive",
+              )}
+              style={{ width: `${used}%`, backgroundColor: exhausted ? undefined : color }}
+            />
+          </div>
+        </div>
       ) : (
         <span className="text-xs text-muted-foreground">
           <T>No limits reported.</T>
         </span>
       )}
-      {use && !compact ? (
-        <div className="flex justify-end">
-          {use.kind === "active" ? (
-            <span className="text-2xs font-medium text-primary">
-              <T>In use</T>
-            </span>
-          ) : (
-            <Button
-              size="micro"
-              variant="outline"
-              disabled={use.kind === "locked"}
-              title={
-                use.kind === "locked"
-                  ? gt`This chat already started on another provider.`
-                  : undefined
-              }
-              onClick={use.kind === "available" ? use.onUse : undefined}
-            >
-              <T>Use now</T>
+      {compact ? null : (
+        <>
+          <span className="text-2xs text-muted-foreground">
+            <T>Last reported usage · refresh to update</T>
+          </span>
+          <div className="flex items-center gap-1.5">
+            <Button size="xs" variant="outline" render={<Link to="/usage" />}>
+              <T>Usage details</T>
             </Button>
-          )}
-        </div>
-      ) : null}
+            {use && use.kind !== "active" ? (
+              <Button
+                size="xs"
+                variant="secondary"
+                disabled={use.kind === "locked"}
+                title={
+                  use.kind === "locked"
+                    ? gt`This chat already started on another provider.`
+                    : undefined
+                }
+                onClick={use.kind === "available" ? use.onUse : undefined}
+              >
+                <T>Use now</T>
+              </Button>
+            ) : null}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+// Keeps a provider's slot visible before it is connected, so there is a way in from here.
+function UnconnectedProviderCard({
+  driver,
+  compact,
+}: {
+  readonly driver: ProviderDriverKind;
+  readonly compact: boolean;
+}) {
+  const title = providerClients.get(driver)?.label ?? driver;
+  return (
+    <div
+      className={cn(
+        "flex min-w-0 shrink-0 flex-col gap-2 rounded-2xl border border-dashed bg-card/40 px-3.5 py-3",
+        compact ? "w-48 gap-1.5 py-2" : "w-72",
+      )}
+    >
+      <div className="flex min-w-0 items-center gap-2">
+        <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-lg bg-muted">
+          <ProviderInstanceIcon
+            driverKind={driver}
+            displayName={title}
+            size="compact"
+            showBadge={false}
+          />
+        </span>
+        <span className="truncate text-sm font-semibold text-foreground">{title}</span>
+        <span className="ms-auto shrink-0 rounded-full bg-muted px-2 py-0.5 text-3xs text-muted-foreground">
+          <T>Not connected</T>
+        </span>
+      </div>
+      {compact ? null : (
+        <>
+          <span className="text-xs text-muted-foreground">
+            <T>Connect this provider to see its plan usage here.</T>
+          </span>
+          <div className="mt-auto flex items-center gap-1.5">
+            <Button size="xs" variant="outline" render={<Link to="/settings/providers" />}>
+              <T>Set up</T>
+            </Button>
+          </div>
+        </>
+      )}
     </div>
   );
 }
@@ -204,12 +262,16 @@ export function UsageDashboardStrip({ switching }: { readonly switching?: UsageA
   const [refreshing, setRefreshing] = useState(false);
 
   const accounts = collectLimitAccounts(presentations).filter((account) =>
-    DASHBOARD_DRIVERS.has(account.driver),
+    DASHBOARD_DRIVERS.some((driver) => driver === account.driver),
   );
-  if (accounts.length === 0) return null;
+  const unconnected = DASHBOARD_DRIVERS.filter(
+    (driver) => !accounts.some((account) => account.driver === driver),
+  );
   const sorted = accounts.toSorted(
     (a, b) => a.driver.localeCompare(b.driver) || accountTitle(a).localeCompare(accountTitle(b)),
   );
+
+  const activeAccount = sorted.find((account) => cardUse(account, switching)?.kind === "active");
 
   const refresh = () => {
     if (refreshing) return;
@@ -232,9 +294,9 @@ export function UsageDashboardStrip({ switching }: { readonly switching?: UsageA
     <section
       aria-label={gt`Plan usage`}
       data-usage-dashboard
-      className="flex shrink-0 items-start gap-2 border-b bg-background px-(--workspace-gutter-start) py-2"
+      className="flex shrink-0 items-start gap-3 border-b bg-background px-(--workspace-gutter-start) py-3"
     >
-      <div className="flex min-w-0 flex-1 gap-2 overflow-x-auto">
+      <div className="flex min-w-0 flex-1 gap-3 overflow-x-auto">
         {sorted.map((account) => (
           <UsageAccountCard
             key={account.key}
@@ -244,8 +306,23 @@ export function UsageDashboardStrip({ switching }: { readonly switching?: UsageA
             use={cardUse(account, switching)}
           />
         ))}
+        {unconnected.map((driver) => (
+          <UnconnectedProviderCard key={driver} driver={driver} compact={collapsed} />
+        ))}
       </div>
-      <div className="flex shrink-0 flex-col items-end gap-1">
+      <div className="flex shrink-0 flex-col items-end gap-2">
+        {activeAccount ? (
+          <span className="inline-flex max-w-56 items-center gap-1.5 rounded-full border bg-card px-2.5 py-1 text-xs font-medium text-foreground">
+            <ProviderInstanceIcon
+              driverKind={activeAccount.driver}
+              displayName={accountTitle(activeAccount)}
+              accentColor={activeAccount.accentColor}
+              size="compact"
+              showBadge={false}
+            />
+            <span className="truncate">{accountTitle(activeAccount)}</span>
+          </span>
+        ) : null}
         <div className="flex items-center gap-0.5">
           <Button
             size="icon-xs"
@@ -266,11 +343,6 @@ export function UsageDashboardStrip({ switching }: { readonly switching?: UsageA
             {collapsed ? <ChevronDownIcon /> : <ChevronUpIcon />}
           </Button>
         </div>
-        {collapsed ? null : (
-          <Button size="xs" variant="link" render={<Link to="/usage" />}>
-            <T>Usage details</T>
-          </Button>
-        )}
       </div>
     </section>
   );

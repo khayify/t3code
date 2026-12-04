@@ -185,6 +185,7 @@ import {
   findRevertCheckpoint,
   isLatestRunSettled,
   type TimelineEntry,
+  selectMessageImageResources,
 } from "../session-logic";
 import { type LegendListRef } from "@legendapp/list/react";
 import { useWorkspaceRevision } from "../hooks/useWorkspaceRevision";
@@ -4434,6 +4435,9 @@ export default function ChatView(props: ChatViewProps) {
                     contextWindow: activeContextWindow,
                   }}
                   taskList={detailsTaskList}
+                  chatImages={timelineMessages.flatMap((message) =>
+                    selectMessageImageResources(message.attachments),
+                  )}
                 />
 
                 <PullRequestThreadDialogHost

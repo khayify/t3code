@@ -337,6 +337,7 @@ function Panel({
         onDeleteProjectScript={scriptResult}
         usage={{} as never}
         taskList={null}
+        chatImages={[]}
       />
     </ChatCanvasContext>
   );

@@ -31,6 +31,7 @@ import {
   type ThreadDetailsUsageInput,
 } from "./ThreadDetailsUsage";
 import { ThreadDetailsTasks } from "./ThreadDetailsTasks";
+import { ThreadDetailsBranchImages, ThreadDetailsChatImages } from "./ThreadDetailsImages";
 import type { TaskListPlan } from "../../session-logic";
 import { ThreadDetailsItemsMenuItems } from "./ThreadDetailsItemsMenu";
 import {
@@ -98,6 +99,7 @@ interface ThreadDetailsPanelProps extends Pick<
   onDeleteProjectScript: (scriptId: string) => Promise<ProjectScriptActionResult>;
   usage: ThreadDetailsUsageInput;
   taskList: TaskListPlan | null;
+  chatImages: ComponentProps<typeof ThreadDetailsChatImages>["resources"];
 }
 
 export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
@@ -305,6 +307,21 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
                 threadId={props.threadId}
                 showLineage={visible.lineage}
                 showSideChats={visible.sideChats}
+              />
+            ) : null,
+          chatImages: visible.chatImages ? (
+            <ThreadDetailsChatImages
+              environmentId={props.environmentId}
+              resources={props.chatImages}
+            />
+          ) : null,
+          branchImages:
+            visible.branchImages && offersGit && folderIsRepo && props.gitCwd ? (
+              <ThreadDetailsBranchImages
+                environmentId={props.environmentId}
+                threadId={props.threadId}
+                gitCwd={props.gitCwd}
+                workspaceMutationId={props.workspaceMutationId}
               />
             ) : null,
           tasks:
